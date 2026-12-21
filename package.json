@@ -1,0 +1,8 @@
+{
+  "name": "app-provenance",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Verify App Provenance statements: this exact code runs at this address",
+  "main": "verify.js",
+  "license": "MIT"
+}
