@@ -31,9 +31,11 @@ Every response of an app that opts in carries:
 Link: <https://operator.example/provenance/shop.example.com.json>; rel="provenance"
 ```
 
-The target is the DSSE envelope (section 3) of the version that answered.
+The target is the DSSE envelope (section 3) of the version that answered, served by the operator itself (its host is `predicate.operator`). Pointing at one version (for example `…/shop.example.com@v42.json`) is better than "whatever is live now", because caches can't then serve the previous one.
 
-Optionally, the app host also answers `GET /.well-known/app-provenance` with a `302` to the same URL. That way a verifier can find the statement without making a normal request first.
+The operator owns this header: it removes any `Link` part with a provenance rel that the app sets itself. A response with more than one provenance link fails verification.
+
+Optionally, the app host also answers `GET /.well-known/app-provenance` with a `302` to the same URL. That way a verifier can find the statement without making a normal request first. The operator owns that path too: with no statement it answers `404`, never the app.
 
 `provenance` is not yet a registered link relation; registration with IANA is intended. Until then, verifiers also accept `rel="https://github.com/janwilmake/app-provenance#provenance"`.
 
@@ -62,7 +64,7 @@ An in-toto Statement v1 with predicate type `https://github.com/janwilmake/app-p
       "commit": "3e1f0b7c…",
       "clone": "https://firmkit.ai/git/acme/shop.git"
     },
-    "notCovered": ["secrets", "data", "outside services the app calls", "changes the operator makes while serving (for example canonical links)"]
+    "notCovered": ["secrets", "data", "outside services the app calls", "changes the operator makes while serving (for example canonical links)", "the operator's runtime around the code (named in runtime) and its own routes"]
   }
 }
 ```
@@ -78,7 +80,7 @@ An in-toto Statement v1 with predicate type `https://github.com/janwilmake/app-p
 - `source` (optional): where to read the files.
   - `commit` must contain exactly the files in `subject` that have `inSource: true`.
 - `publisher`, `app`, `runtime` (optional): names for people.
-- `notCovered` (required): plain words on what the statement does not promise. The four values above are the minimum.
+- `notCovered` (required): plain words on what the statement does not promise. The first four values above are the minimum, written exactly so. An operator whose own code runs around the app (a wrapper, limits, its own routes such as robots.txt) adds a line that says so, like the fifth.
 
 ## 3. The signature
 
@@ -113,11 +115,11 @@ A JWK Set at `https://<operator>/.well-known/provenance-keys.json`:
 
 ## 5. Verifying
 
-1. Fetch the `Link` target of a response from the host you care about.
+1. Fetch the `Link` target of a response from the host you care about. Refuse more than one provenance link, and a target that isn't on the operator's host.
 2. Decode the statement. Check `predicateType`, and that the host is in `predicate.hosts`.
 3. Decide whether you trust `predicate.operator`. Fetch its keys from `https://<operator>/.well-known/provenance-keys.json`.
    - Only from that address: never from a URL inside the envelope.
-4. Find the key by `keyid` and verify the Ed25519 signature over the DSSE encoding.
+4. Find the key by `keyid` and verify the Ed25519 signature over the DSSE encoding. A key with `exp` only counts for statements whose `liveSince` is before it.
 5. Optionally:
    - clone `source.repository` at `source.commit` and compare each `inSource` file's sha256;
    - fetch a served file and compare its hash.
